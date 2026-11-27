@@ -451,7 +451,7 @@ class AmigaPaula {
           if (set) {
             if (!c.dmaOn) {
               c.dmaOn = true;
-              c.curAddr = c.lc & 0x7fffe;
+              c.curAddr = c.lc & ((this.ram.length - 1) & ~1);
               c.curEnd = c.curAddr + ((c.len === 0 ? 65536 : c.len) * 2);
               c.pos = c.curAddr;
             }
@@ -468,8 +468,8 @@ class AmigaPaula {
       const chIdx = (reg - 0x0a0) >> 4;
       const sub = reg & 0x0f;
       const c = this.ch[chIdx];
-      if (sub === 0x00) c.lc = (c.lc & 0x0000ffff) | ((val & 0x0007) << 16);
-      else if (sub === 0x02) c.lc = (c.lc & 0x00070000) | (val & 0xfffe);
+      if (sub === 0x00) c.lc = (c.lc & 0x0000ffff) | ((val & 0x001f) << 16);
+      else if (sub === 0x02) c.lc = (c.lc & 0x001f0000) | (val & 0xfffe);
       else if (sub === 0x04) c.len = val;
       else if (sub === 0x06) c.per = val;
       else if (sub === 0x08) c.vol = Math.min(64, val & 0x7f);
@@ -488,6 +488,7 @@ class AmigaPaula {
     const alpha = 1.0 - Math.exp(-2.0 * Math.PI * 4500.0 / sampleRate);
     const ram = this.ram;
     const ramMask = ram.length - 1;
+    const addrMask = ramMask & ~1;
     if (this._accum === undefined) this._accum = spt; // trigger first VBL immediately
 
     for (let i = 0; i < outL.length; i++) {
@@ -511,7 +512,7 @@ class AmigaPaula {
         if (c.pos >= c.curEnd) {
           // Paula hardware reloads latched AUDxLC & AUDxLEN on sample end!
           const over = c.pos - c.curEnd;
-          c.curAddr = c.lc & 0x7fffe;
+          c.curAddr = c.lc & addrMask;
           const byteLen = (c.len === 0 ? 65536 : c.len) * 2;
           c.curEnd = c.curAddr + byteLen;
           c.pos = c.curAddr + (byteLen > 0 ? (over % byteLen) : 0);
@@ -1329,7 +1330,7 @@ function ensureAudio() {
       outR.fill(0);
       return;
     }
-    paula.render(outL, outR, outL.length, runVBLTick);
+    paula.render(outL, outR, audioCtx.sampleRate, runVBLTick);
   };
   scriptNode.connect(gainNode);
 }
